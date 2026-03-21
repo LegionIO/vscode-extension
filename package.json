@@ -1,0 +1,60 @@
+{
+  "name": "legionio",
+  "displayName": "LegionIO",
+  "description": "IDE integration for the LegionIO async job engine",
+  "version": "0.1.0",
+  "publisher": "legionio",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "legionio",
+          "title": "LegionIO",
+          "icon": "resources/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "legionio": [
+        { "id": "legionTasks", "name": "Tasks" },
+        { "id": "legionExtensions", "name": "Extensions" }
+      ]
+    },
+    "commands": [
+      { "command": "legionio.submitTask", "title": "LegionIO: Submit Task" },
+      { "command": "legionio.invokeRunner", "title": "LegionIO: Invoke Runner" },
+      { "command": "legionio.refresh", "title": "LegionIO: Refresh" },
+      { "command": "legionio.openLogs", "title": "LegionIO: Open Logs" }
+    ],
+    "configuration": {
+      "title": "LegionIO",
+      "properties": {
+        "legionio.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:4567",
+          "description": "LegionIO API base URL"
+        },
+        "legionio.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for authentication"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0"
+  }
+}
