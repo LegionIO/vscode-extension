@@ -1,12 +1,13 @@
 {
   "name": "legionio",
   "displayName": "LegionIO",
-  "description": "IDE integration for the LegionIO async job engine",
-  "version": "0.1.0",
+  "description": "IDE integration for the LegionIO async job engine and AI platform",
+  "version": "0.2.0",
   "publisher": "legionio",
   "license": "MIT",
   "engines": { "vscode": "^1.90.0" },
-  "categories": ["Other"],
+  "categories": ["Other", "Machine Learning", "Programming Languages"],
+  "keywords": ["legion", "legionio", "async", "llm", "ai", "job-engine"],
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
@@ -22,15 +23,48 @@
     "views": {
       "legionio": [
         { "id": "legionTasks", "name": "Tasks" },
-        { "id": "legionExtensions", "name": "Extensions" }
+        { "id": "legionExtensions", "name": "Extensions" },
+        { "id": "legionNodes", "name": "Nodes" }
       ]
     },
     "commands": [
       { "command": "legionio.submitTask", "title": "LegionIO: Submit Task" },
       { "command": "legionio.invokeRunner", "title": "LegionIO: Invoke Runner" },
       { "command": "legionio.refresh", "title": "LegionIO: Refresh" },
-      { "command": "legionio.openLogs", "title": "LegionIO: Open Logs" }
+      { "command": "legionio.openLogs", "title": "LegionIO: Open Logs" },
+      { "command": "legionio.llmInference", "title": "LegionIO: LLM Inference" },
+      { "command": "legionio.llmInferenceSelection", "title": "LegionIO: LLM Inference on Selection" },
+      { "command": "legionio.viewStats", "title": "LegionIO: View Stats" },
+      { "command": "legionio.viewTaskDetail", "title": "LegionIO: View Task Detail" },
+      { "command": "legionio.cancelTask", "title": "LegionIO: Cancel Task" },
+      { "command": "legionio.connectStatus", "title": "LegionIO: Connection Status" }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "legionio.llmInferenceSelection",
+          "when": "editorHasSelection",
+          "group": "legionio"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "legionio.viewTaskDetail",
+          "when": "view == legionTasks && viewItem == task",
+          "group": "inline"
+        },
+        {
+          "command": "legionio.cancelTask",
+          "when": "view == legionTasks && viewItem == task",
+          "group": "inline"
+        },
+        {
+          "command": "legionio.invokeRunner",
+          "when": "view == legionExtensions && viewItem == runner",
+          "group": "inline"
+        }
+      ]
+    },
     "configuration": {
       "title": "LegionIO",
       "properties": {
@@ -42,7 +76,32 @@
         "legionio.apiKey": {
           "type": "string",
           "default": "",
-          "description": "API key for authentication"
+          "description": "API key for authentication (Bearer token or X-API-Key)"
+        },
+        "legionio.llm.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "Default LLM model to use for inference requests"
+        },
+        "legionio.llm.defaultProvider": {
+          "type": "string",
+          "default": "",
+          "description": "Default LLM provider (e.g. claude, openai, bedrock, gemini)"
+        },
+        "legionio.llm.stream": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use streaming for LLM inference requests"
+        },
+        "legionio.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically refresh tree views on activation"
+        },
+        "legionio.refreshInterval": {
+          "type": "number",
+          "default": 30,
+          "description": "Auto-refresh interval in seconds (0 to disable)"
         }
       }
     }
@@ -50,11 +109,16 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src --ext .ts",
+    "test": "node ./out/test/runTest.js"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
     "@types/node": "^20.0.0",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.56.0"
   }
 }

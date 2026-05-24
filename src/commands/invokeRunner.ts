@@ -8,9 +8,9 @@ export async function invokeRunner(
   logger: LegionLogChannel,
   preselectedExtension?: string,
   preselectedRunner?: string,
+  preselectedFunction?: string,
 ): Promise<void> {
   let extensions: Extension[];
-
   try {
     extensions = await client.getExtensions();
   } catch (err) {
@@ -18,49 +18,75 @@ export async function invokeRunner(
     return;
   }
 
-  let chosenExtension: Extension | undefined;
-  let chosenRunner: string | undefined;
-
+  let extensionName: string;
   if (preselectedExtension) {
-    chosenExtension = extensions.find((e) => e.name === preselectedExtension);
-    chosenRunner = preselectedRunner;
-  }
-
-  if (!chosenExtension) {
+    extensionName = preselectedExtension;
+  } else {
     if (extensions.length === 0) {
       vscode.window.showWarningMessage('LegionIO: no extensions available.');
       return;
     }
-
     const extPick = await vscode.window.showQuickPick(
-      extensions.map((e) => ({ label: e.name, description: `v${e.version}`, ext: e })),
-      { title: 'LegionIO: Select Extension', placeHolder: 'Extension name' },
+      extensions.map((e) => ({ label: e.name, description: e.version ?? '' })),
+      { title: 'Select Extension', placeHolder: 'Extension name' },
     );
-    if (!extPick) {
-      return;
-    }
-    chosenExtension = extPick.ext;
+    if (!extPick) return;
+    extensionName = extPick.label;
   }
 
-  if (!chosenRunner) {
-    const runners = chosenExtension.runners;
+  let runnerName: string;
+  if (preselectedRunner) {
+    runnerName = preselectedRunner;
+  } else {
+    let runners;
+    try {
+      runners = await client.getRunners(extensionName);
+    } catch (err) {
+      vscode.window.showErrorMessage(`LegionIO: could not fetch runners — ${String(err)}`);
+      return;
+    }
     if (runners.length === 0) {
-      vscode.window.showWarningMessage(`LegionIO: ${chosenExtension.name} has no runners.`);
+      vscode.window.showWarningMessage(`LegionIO: ${extensionName} has no runners.`);
       return;
     }
-
     const runnerPick = await vscode.window.showQuickPick(
-      runners.map((r) => ({ label: r.name, description: r.description ?? '' })),
-      { title: 'LegionIO: Select Runner', placeHolder: 'Runner name' },
+      runners.map((r) => ({ label: r.name, description: r.runner_class })),
+      { title: 'Select Runner', placeHolder: 'Runner name' },
     );
-    if (!runnerPick) {
+    if (!runnerPick) return;
+    runnerName = runnerPick.label;
+  }
+
+  let functionName: string;
+  if (preselectedFunction) {
+    functionName = preselectedFunction;
+  } else {
+    let functions;
+    try {
+      functions = await client.getFunctions(extensionName, runnerName);
+    } catch (err) {
+      vscode.window.showErrorMessage(`LegionIO: could not fetch functions — ${String(err)}`);
       return;
     }
-    chosenRunner = runnerPick.label;
+    if (functions.length === 0) {
+      const fn = await vscode.window.showInputBox({
+        title: 'Function Name',
+        placeHolder: 'e.g. get, process, run',
+      });
+      if (!fn) return;
+      functionName = fn;
+    } else {
+      const funcPick = await vscode.window.showQuickPick(
+        functions.map((f) => ({ label: f.name })),
+        { title: 'Select Function', placeHolder: 'Function name' },
+      );
+      if (!funcPick) return;
+      functionName = funcPick.label;
+    }
   }
 
   const paramsInput = await vscode.window.showInputBox({
-    title: `LegionIO: Params for ${chosenExtension.name}/${chosenRunner} (JSON)`,
+    title: `Params for ${extensionName}/${runnerName}#${functionName} (JSON)`,
     placeHolder: '{}',
     value: '{}',
     validateInput: (v) => {
@@ -72,22 +98,18 @@ export async function invokeRunner(
       }
     },
   });
-  if (paramsInput === undefined) {
-    return;
-  }
+  if (paramsInput === undefined) return;
 
-  const params = JSON.parse(paramsInput) as Record<string, unknown>;
-  const extName = chosenExtension.name;
-  const runnerName = chosenRunner;
+  const payload = JSON.parse(paramsInput) as Record<string, unknown>;
 
   try {
-    const result = await client.invokeRunner({ extension: extName, runner: runnerName, params });
-    logger.info(`runner invoked: ${extName}/${runnerName} → ${JSON.stringify(result)}`);
+    const result = await client.invokeFunction(extensionName, runnerName, functionName, payload);
+    logger.info(`invoked: ${extensionName}/${runnerName}#${functionName} → task #${result.task_id}`);
     vscode.window.showInformationMessage(
-      `LegionIO: ${extName}/${runnerName} invoked. Check the LegionIO output channel for results.`,
+      `LegionIO: ${extensionName}/${runnerName}#${functionName} → task #${result.task_id}`,
     );
   } catch (err) {
-    logger.error(`invokeRunner failed (${extName}/${runnerName}): ${String(err)}`);
+    logger.error(`invokeRunner failed (${extensionName}/${runnerName}#${functionName}): ${String(err)}`);
     vscode.window.showErrorMessage(`LegionIO: invoke failed — ${String(err)}`);
   }
 }

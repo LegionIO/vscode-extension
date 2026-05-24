@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { LegionClient } from '../client';
 import type { Task } from '../types';
 
-const STATUS_ICONS: Record<Task['status'], vscode.ThemeIcon> = {
+const STATUS_ICONS: Record<string, vscode.ThemeIcon> = {
   queued: new vscode.ThemeIcon('circle-outline'),
   running: new vscode.ThemeIcon('sync~spin'),
   complete: new vscode.ThemeIcon('pass'),
@@ -10,21 +10,23 @@ const STATUS_ICONS: Record<Task['status'], vscode.ThemeIcon> = {
   canceled: new vscode.ThemeIcon('circle-slash'),
 };
 
-class TaskItem extends vscode.TreeItem {
+export class TaskItem extends vscode.TreeItem {
   constructor(readonly task: Task) {
-    super(`#${task.id} — ${task.extension}/${task.runner}`, vscode.TreeItemCollapsibleState.None);
+    super(`#${task.id}`, vscode.TreeItemCollapsibleState.None);
     this.description = task.status;
     this.iconPath = STATUS_ICONS[task.status] ?? new vscode.ThemeIcon('circle-outline');
-    this.tooltip = [
-      `ID: ${task.id}`,
-      `Status: ${task.status}`,
-      `Extension: ${task.extension}`,
-      `Runner: ${task.runner}`,
-      `Created: ${task.created_at}`,
-      task.error ? `Error: ${task.error}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    this.tooltip = new vscode.MarkdownString(
+      [
+        `**Task #${task.id}**`,
+        `- Status: \`${task.status}\``,
+        `- Function ID: ${task.function_id}`,
+        task.worker_id ? `- Worker: ${task.worker_id}` : '',
+        `- Created: ${task.created_at}`,
+        task.metering ? `- Tokens: ${task.metering.total_tokens} (${task.metering.total_calls} calls)` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
     this.contextValue = 'task';
   }
 }
@@ -48,8 +50,7 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<TaskItem> {
   async getChildren(): Promise<TaskItem[]> {
     try {
       this.tasks = await this.client.getTasks();
-    } catch (err) {
-      vscode.window.showErrorMessage(`LegionIO: failed to load tasks — ${String(err)}`);
+    } catch {
       this.tasks = [];
     }
     return this.tasks.map((t) => new TaskItem(t));
