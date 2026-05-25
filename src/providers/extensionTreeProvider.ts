@@ -1,40 +1,54 @@
 import * as vscode from 'vscode';
 import type { LegionClient } from '../client';
-import type { Extension, Runner } from '../types';
-
-class RunnerItem extends vscode.TreeItem {
-  constructor(
-    readonly extensionName: string,
-    readonly runner: Runner,
-  ) {
-    super(runner.name, vscode.TreeItemCollapsibleState.None);
-    this.description = runner.description ?? '';
-    this.iconPath = new vscode.ThemeIcon('run');
-    this.tooltip = runner.description
-      ? `${extensionName}/${runner.name}\n${runner.description}`
-      : `${extensionName}/${runner.name}`;
-    this.contextValue = 'runner';
-    this.command = {
-      command: 'legionio.invokeRunner',
-      title: 'Invoke Runner',
-      arguments: [extensionName, runner.name],
-    };
-  }
-}
+import type { Extension } from '../types';
 
 class ExtensionItem extends vscode.TreeItem {
   constructor(readonly ext: Extension) {
     super(ext.name, vscode.TreeItemCollapsibleState.Collapsed);
-    this.description = ext.version;
+    this.description = ext.version ?? '';
     this.iconPath = new vscode.ThemeIcon('extensions');
-    this.tooltip = ext.description
-      ? `${ext.name} v${ext.version}\n${ext.description}`
-      : `${ext.name} v${ext.version}`;
+    this.tooltip = `${ext.name} (${ext.module})${ext.version ? ` v${ext.version}` : ''}`;
     this.contextValue = 'extension';
   }
 }
 
-type ExtTreeNode = ExtensionItem | RunnerItem;
+class RunnerItem extends vscode.TreeItem {
+  constructor(
+    readonly extensionName: string,
+    readonly runnerName: string,
+    readonly runnerClass: string,
+    readonly functions: string[],
+  ) {
+    super(
+      runnerName,
+      functions.length > 0 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None,
+    );
+    this.description = runnerClass;
+    this.iconPath = new vscode.ThemeIcon('run');
+    this.tooltip = `${extensionName}/${runnerName}\n${runnerClass}`;
+    this.contextValue = 'runner';
+  }
+}
+
+class FunctionItem extends vscode.TreeItem {
+  constructor(
+    readonly extensionName: string,
+    readonly runnerName: string,
+    readonly functionName: string,
+  ) {
+    super(functionName, vscode.TreeItemCollapsibleState.None);
+    this.iconPath = new vscode.ThemeIcon('symbol-method');
+    this.tooltip = `${extensionName}/${runnerName}#${functionName}`;
+    this.contextValue = 'function';
+    this.command = {
+      command: 'legionio.invokeRunner',
+      title: 'Invoke',
+      arguments: [extensionName, runnerName, functionName],
+    };
+  }
+}
+
+type ExtTreeNode = ExtensionItem | RunnerItem | FunctionItem;
 
 export class ExtensionTreeProvider implements vscode.TreeDataProvider<ExtTreeNode> {
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<ExtTreeNode | undefined | void>();
@@ -56,15 +70,27 @@ export class ExtensionTreeProvider implements vscode.TreeDataProvider<ExtTreeNod
     if (!element) {
       try {
         this.extensions = await this.client.getExtensions();
-      } catch (err) {
-        vscode.window.showErrorMessage(`LegionIO: failed to load extensions — ${String(err)}`);
+      } catch {
         this.extensions = [];
       }
       return this.extensions.map((e) => new ExtensionItem(e));
     }
 
     if (element instanceof ExtensionItem) {
-      return element.ext.runners.map((r) => new RunnerItem(element.ext.name, r));
+      try {
+        const runners = await this.client.getRunners(element.ext.name);
+        return runners.map(
+          (r) => new RunnerItem(element.ext.name, r.name, r.runner_class, r.functions ?? []),
+        );
+      } catch {
+        return [];
+      }
+    }
+
+    if (element instanceof RunnerItem) {
+      return element.functions.map(
+        (f) => new FunctionItem(element.extensionName, element.runnerName, f),
+      );
     }
 
     return [];

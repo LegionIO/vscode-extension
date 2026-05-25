@@ -5,7 +5,6 @@ import type { Extension } from '../types';
 
 export async function submitTask(client: LegionClient, logger: LegionLogChannel): Promise<void> {
   let extensions: Extension[];
-
   try {
     extensions = await client.getExtensions();
   } catch (err) {
@@ -14,34 +13,56 @@ export async function submitTask(client: LegionClient, logger: LegionLogChannel)
   }
 
   if (extensions.length === 0) {
-    vscode.window.showWarningMessage('LegionIO: no extensions available.');
+    vscode.window.showWarningMessage('LegionIO: no extensions loaded.');
     return;
   }
 
   const extPick = await vscode.window.showQuickPick(
-    extensions.map((e) => ({ label: e.name, description: `v${e.version}`, ext: e })),
-    { title: 'LegionIO: Select Extension', placeHolder: 'Extension name' },
+    extensions.map((e) => ({ label: e.name, description: e.version ?? '', ext: e })),
+    { title: 'Select Extension', placeHolder: 'Extension name' },
   );
-  if (!extPick) {
+  if (!extPick) return;
+
+  let runners;
+  try {
+    runners = await client.getRunners(extPick.ext.name);
+  } catch (err) {
+    vscode.window.showErrorMessage(`LegionIO: could not fetch runners — ${String(err)}`);
     return;
   }
 
-  const runners = extPick.ext.runners;
   if (runners.length === 0) {
     vscode.window.showWarningMessage(`LegionIO: ${extPick.ext.name} has no runners.`);
     return;
   }
 
   const runnerPick = await vscode.window.showQuickPick(
-    runners.map((r) => ({ label: r.name, description: r.description ?? '', runner: r })),
-    { title: 'LegionIO: Select Runner', placeHolder: 'Runner name' },
+    runners.map((r) => ({ label: r.name, description: r.runner_class, runner: r })),
+    { title: 'Select Runner', placeHolder: 'Runner name' },
   );
-  if (!runnerPick) {
-    return;
+  if (!runnerPick) return;
+
+  const functions = runnerPick.runner.functions ?? [];
+  let functionName: string;
+
+  if (functions.length === 0) {
+    const fn = await vscode.window.showInputBox({
+      title: 'Function Name',
+      placeHolder: 'e.g. get, process, run',
+    });
+    if (!fn) return;
+    functionName = fn;
+  } else {
+    const funcPick = await vscode.window.showQuickPick(
+      functions.map((f) => ({ label: f })),
+      { title: 'Select Function', placeHolder: 'Function name' },
+    );
+    if (!funcPick) return;
+    functionName = funcPick.label;
   }
 
   const paramsInput = await vscode.window.showInputBox({
-    title: 'LegionIO: Task Params (JSON)',
+    title: 'Task Payload (JSON)',
     placeHolder: '{}',
     value: '{}',
     validateInput: (v) => {
@@ -53,20 +74,18 @@ export async function submitTask(client: LegionClient, logger: LegionLogChannel)
       }
     },
   });
-  if (paramsInput === undefined) {
-    return;
-  }
+  if (paramsInput === undefined) return;
 
-  const params = JSON.parse(paramsInput) as Record<string, unknown>;
+  const payload = JSON.parse(paramsInput) as Record<string, unknown>;
 
   try {
-    const task = await client.submitTask({
-      extension: extPick.ext.name,
-      runner: runnerPick.runner.name,
-      params,
+    const result = await client.submitTask({
+      runner_class: runnerPick.runner.runner_class,
+      function: functionName,
+      ...payload,
     });
-    logger.info(`task submitted: #${task.id} ${extPick.ext.name}/${runnerPick.runner.name}`);
-    vscode.window.showInformationMessage(`LegionIO: task #${task.id} submitted (${task.status})`);
+    logger.info(`task submitted: #${result.task_id} via ${runnerPick.runner.runner_class}#${functionName}`);
+    vscode.window.showInformationMessage(`LegionIO: task #${result.task_id} created`);
   } catch (err) {
     logger.error(`submitTask failed: ${String(err)}`);
     vscode.window.showErrorMessage(`LegionIO: submit failed — ${String(err)}`);

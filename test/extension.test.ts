@@ -22,6 +22,12 @@ suite('LegionIO Extension', () => {
       'legionio.invokeRunner',
       'legionio.refresh',
       'legionio.openLogs',
+      'legionio.llmInference',
+      'legionio.llmInferenceSelection',
+      'legionio.viewStats',
+      'legionio.viewTaskDetail',
+      'legionio.cancelTask',
+      'legionio.connectStatus',
     ];
     for (const cmd of expected) {
       assert.ok(commands.includes(cmd), `Command ${cmd} should be registered`);
